@@ -1,0 +1,1330 @@
+openapi: 3.0.3
+info:
+  title: Wallet & Per-Minute Session Billing API
+  version: 1.0.0
+  description: |-
+    Prepaid wallets, a mock recharge gateway and per-minute billing for paid 1:1 consultation sessions.
+
+    **Try it:** register a USER and a PROVIDER, call `POST /api/auth/token/`, press **Authorize** and paste the `access` token. Money values are decimal strings in INR.
+
+    **Errors** always look like `{"error": {"code": "...", "message": "..."}}`. Invalid state transitions return **400** with code `invalid_transition`.
+paths:
+  /api/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      summary: The signed-in account
+      tags:
+      - Auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/auth/register/:
+    post:
+      operationId: auth_register_create
+      description: Creates the account and its wallet. `email` is required and must
+        be unique. Providers must also send `per_minute_rate`.
+      summary: Register a USER or PROVIDER
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            examples:
+              User:
+                value:
+                  username: alice
+                  email: alice@example.com
+                  password: alice-pass-123
+                  role: USER
+              Provider:
+                value:
+                  username: dr_rao
+                  email: rao@example.com
+                  password: rao-pass-123
+                  role: PROVIDER
+                  per_minute_rate: '50.00'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Register'
+          description: ''
+  /api/auth/token/:
+    post:
+      operationId: auth_token_create
+      description: Send `password` plus either `username` or `email`. The email is
+        matched ignoring case, and the `username` field also accepts an email. Returns
+        a JWT pair; press **Authorize** and paste `access`.
+      summary: Log in with username or email
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+            examples:
+              WithEmail:
+                value:
+                  email: alice@example.com
+                  password: alice-pass-123
+                summary: With email
+              WithUsername:
+                value:
+                  username: alice
+                  password: alice-pass-123
+                summary: With username
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Neither username nor email was sent.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Wrong credentials or inactive account.
+  /api/auth/token/refresh/:
+    post:
+      operationId: auth_token_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      summary: Get a new access token
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /api/providers/:
+    get:
+      operationId: providers_list
+      summary: List providers and their per-minute rates
+      tags:
+      - Providers
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Provider'
+          description: ''
+  /api/sessions/:
+    get:
+      operationId: sessions_list
+      summary: List my sessions (as user or provider)
+      tags:
+      - Sessions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Session'
+          description: ''
+    post:
+      operationId: sessions_create
+      description: Creates a session in `unassigned`, or in `assigned` when `provider_id`
+        is given. USER role only.
+      summary: Create a session
+      tags:
+      - Sessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionCreateRequest'
+            examples:
+              WithAProvider:
+                value:
+                  provider_id: 2
+                summary: With a provider
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SessionCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SessionCreateRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                PermissionDenied:
+                  value:
+                    error:
+                      code: permission_denied
+                      message: Only the assigned provider can accept this session.
+                  summary: permission_denied
+          description: Wrong role, or not the participant allowed to do this.
+  /api/sessions/{id}/:
+    get:
+      operationId: sessions_retrieve
+      summary: Get one session
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - Sessions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                NotFound:
+                  value:
+                    error:
+                      code: not_found
+                      message: Session not found.
+                  summary: not_found
+          description: No such session, or you are not a participant.
+  /api/sessions/{id}/accept/:
+    post:
+      operationId: sessions_accept_create
+      description: Only the assigned provider can accept.
+      summary: Provider accepts (assigned → accepted_by_provider)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - Sessions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                InvalidTransition:
+                  value:
+                    error:
+                      code: invalid_transition
+                      message: 'Cannot end a session that is ''accepted_by_provider''.
+                        ''end'' is only allowed from: in_progress.'
+                  summary: invalid_transition
+          description: Invalid state transition or broken business rule.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                PermissionDenied:
+                  value:
+                    error:
+                      code: permission_denied
+                      message: Only the assigned provider can accept this session.
+                  summary: permission_denied
+          description: Wrong role, or not the participant allowed to do this.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                NotFound:
+                  value:
+                    error:
+                      code: not_found
+                      message: Session not found.
+                  summary: not_found
+          description: No such session, or you are not a participant.
+  /api/sessions/{id}/assign/:
+    post:
+      operationId: sessions_assign_create
+      description: Only the session's user can assign.
+      summary: Assign a provider (unassigned → assigned)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - Sessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssignRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                InvalidTransition:
+                  value:
+                    error:
+                      code: invalid_transition
+                      message: 'Cannot end a session that is ''accepted_by_provider''.
+                        ''end'' is only allowed from: in_progress.'
+                  summary: invalid_transition
+          description: Invalid state transition or broken business rule.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                PermissionDenied:
+                  value:
+                    error:
+                      code: permission_denied
+                      message: Only the assigned provider can accept this session.
+                  summary: permission_denied
+          description: Wrong role, or not the participant allowed to do this.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                NotFound:
+                  value:
+                    error:
+                      code: not_found
+                      message: Session not found.
+                  summary: not_found
+          description: No such session, or you are not a participant.
+  /api/sessions/{id}/bill/:
+    post:
+      operationId: sessions_bill_create
+      description: 'Charges every full minute since start that is not billed yet.
+        Safe to call any number of times: a minute is never charged twice. If the
+        wallet cannot cover the next minute the session ends with `ended_by=system`,
+        `end_reason=insufficient_balance`. Call it about once a minute, or run `python
+        manage.py bill_active_sessions --loop 60`.'
+      summary: Bill due minutes
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - Billing
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                InvalidTransition:
+                  value:
+                    error:
+                      code: invalid_transition
+                      message: 'Cannot end a session that is ''accepted_by_provider''.
+                        ''end'' is only allowed from: in_progress.'
+                  summary: invalid_transition
+          description: Invalid state transition or broken business rule.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                PermissionDenied:
+                  value:
+                    error:
+                      code: permission_denied
+                      message: Only the assigned provider can accept this session.
+                  summary: permission_denied
+          description: Wrong role, or not the participant allowed to do this.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                NotFound:
+                  value:
+                    error:
+                      code: not_found
+                      message: Session not found.
+                  summary: not_found
+          description: No such session, or you are not a participant.
+  /api/sessions/{id}/cancel/:
+    post:
+      operationId: sessions_cancel_create
+      description: User or provider. Nothing is billed.
+      summary: Cancel before it starts (→ cancelled)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - Sessions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                InvalidTransition:
+                  value:
+                    error:
+                      code: invalid_transition
+                      message: 'Cannot end a session that is ''accepted_by_provider''.
+                        ''end'' is only allowed from: in_progress.'
+                  summary: invalid_transition
+          description: Invalid state transition or broken business rule.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                PermissionDenied:
+                  value:
+                    error:
+                      code: permission_denied
+                      message: Only the assigned provider can accept this session.
+                  summary: permission_denied
+          description: Wrong role, or not the participant allowed to do this.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                NotFound:
+                  value:
+                    error:
+                      code: not_found
+                      message: Session not found.
+                  summary: not_found
+          description: No such session, or you are not a participant.
+  /api/sessions/{id}/end/:
+    post:
+      operationId: sessions_end_create
+      description: User or provider. Bills any full minutes still due, then completes
+        the session. The partial last minute is not charged.
+      summary: End the session (in_progress → completed)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - Sessions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                InvalidTransition:
+                  value:
+                    error:
+                      code: invalid_transition
+                      message: 'Cannot end a session that is ''accepted_by_provider''.
+                        ''end'' is only allowed from: in_progress.'
+                  summary: invalid_transition
+          description: Invalid state transition or broken business rule.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                PermissionDenied:
+                  value:
+                    error:
+                      code: permission_denied
+                      message: Only the assigned provider can accept this session.
+                  summary: permission_denied
+          description: Wrong role, or not the participant allowed to do this.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                NotFound:
+                  value:
+                    error:
+                      code: not_found
+                      message: Session not found.
+                  summary: not_found
+          description: No such session, or you are not a participant.
+  /api/sessions/{id}/heartbeat/:
+    post:
+      operationId: sessions_heartbeat_create
+      description: Optional. Once a client sends one heartbeat, the session is ended
+        as `connection_lost` if no heartbeat arrives for 60 seconds, and billing stops
+        at the last heartbeat.
+      summary: 'Heartbeat: the call is still connected'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - Billing
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                InvalidTransition:
+                  value:
+                    error:
+                      code: invalid_transition
+                      message: 'Cannot end a session that is ''accepted_by_provider''.
+                        ''end'' is only allowed from: in_progress.'
+                  summary: invalid_transition
+          description: Invalid state transition or broken business rule.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                PermissionDenied:
+                  value:
+                    error:
+                      code: permission_denied
+                      message: Only the assigned provider can accept this session.
+                  summary: permission_denied
+          description: Wrong role, or not the participant allowed to do this.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                NotFound:
+                  value:
+                    error:
+                      code: not_found
+                      message: Session not found.
+                  summary: not_found
+          description: No such session, or you are not a participant.
+  /api/sessions/{id}/start/:
+    post:
+      operationId: sessions_start_create
+      description: Needs a wallet balance of at least **5 × the provider's per-minute
+        rate** and no other session in progress. Freezes the rate for this session
+        and starts the billing clock.
+      summary: Start the session (accepted_by_provider → in_progress)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - Sessions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                InvalidTransition:
+                  value:
+                    error:
+                      code: invalid_transition
+                      message: 'Cannot end a session that is ''accepted_by_provider''.
+                        ''end'' is only allowed from: in_progress.'
+                  summary: invalid_transition
+          description: Invalid state transition or broken business rule.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                PermissionDenied:
+                  value:
+                    error:
+                      code: permission_denied
+                      message: Only the assigned provider can accept this session.
+                  summary: permission_denied
+          description: Wrong role, or not the participant allowed to do this.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                NotFound:
+                  value:
+                    error:
+                      code: not_found
+                      message: Session not found.
+                  summary: not_found
+          description: No such session, or you are not a participant.
+  /api/wallet/:
+    get:
+      operationId: wallet_retrieve
+      summary: Current balance and recent ledger entries
+      tags:
+      - Wallet
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+          description: ''
+  /api/wallet/recharges/:
+    get:
+      operationId: wallet_recharges_list
+      summary: List my recharges
+      tags:
+      - Recharge
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Recharge'
+          description: ''
+    post:
+      operationId: wallet_recharges_create
+      description: Creates a **pending** recharge and returns its `reference`. The
+        balance does not change until the gateway callback reports success.
+      summary: Initiate a mock recharge
+      tags:
+      - Recharge
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RechargeInitiateRequest'
+            examples:
+              Add₹500:
+                value:
+                  amount: '500.00'
+                summary: Add ₹500
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RechargeInitiateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RechargeInitiateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Recharge'
+          description: ''
+  /api/wallet/recharges/callback/:
+    post:
+      operationId: wallet_recharges_callback_create
+      description: |-
+        Completes a pending recharge. Safe to deliver more than once: the wallet is credited only the first time a `success` arrives, and repeats return `applied: false`.
+
+        Authenticate with the `X-Webhook-Secret` header (default in development: `dev-webhook-secret`).
+      summary: Mock gateway callback (webhook)
+      parameters:
+      - in: header
+        name: X-Webhook-Secret
+        schema:
+          type: string
+          default: dev-webhook-secret
+        description: Shared secret of the mock gateway.
+        required: true
+      tags:
+      - Recharge
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RechargeCallbackRequest'
+            examples:
+              Success:
+                value:
+                  reference: RCH-1A2B3C4D5E6F
+                  status: success
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RechargeCallbackRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RechargeCallbackRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RechargeCallbackResult'
+          description: ''
+        '403':
+          description: Missing or wrong webhook secret.
+        '404':
+          description: Unknown reference.
+        '409':
+          description: Recharge already finished with a different status.
+components:
+  schemas:
+    AssignRequest:
+      type: object
+      properties:
+        provider_id:
+          type: integer
+          description: Provider to assign.
+      required:
+      - provider_id
+    BillingResult:
+      type: object
+      properties:
+        session:
+          $ref: '#/components/schemas/Session'
+        charged_minutes:
+          type: array
+          items:
+            type: integer
+          description: Minute numbers charged by this call (empty if none were due).
+        amount_charged:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        wallet_balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+      required:
+      - amount_charged
+      - charged_minutes
+      - session
+      - wallet_balance
+    EndReasonEnum:
+      enum:
+      - user_ended
+      - provider_ended
+      - insufficient_balance
+      - connection_lost
+      - cancelled
+      type: string
+      description: |-
+        * `user_ended` - Ended by user
+        * `provider_ended` - Ended by provider
+        * `insufficient_balance` - Insufficient balance
+        * `connection_lost` - Connection lost
+        * `cancelled` - Cancelled before start
+    EndedByEnum:
+      enum:
+      - user
+      - provider
+      - system
+      type: string
+      description: |-
+        * `user` - User
+        * `provider` - Provider
+        * `system` - System
+    Error:
+      type: object
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+      required:
+      - error
+    ErrorBody:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Machine-readable code, e.g. invalid_transition.
+        message:
+          type: string
+          description: Human-readable explanation.
+        details:
+          description: Field errors, for validation_error only.
+      required:
+      - code
+      - message
+    LoginRequestRequest:
+      type: object
+      description: Request body of the login endpoint, for the API docs.
+      properties:
+        username:
+          type: string
+          minLength: 1
+          description: Username or email. Send this or `email`.
+        email:
+          type: string
+          format: email
+          minLength: 1
+          description: Email (any case). Send this or `username`.
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - password
+    Participant:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+      required:
+      - id
+      - username
+    Provider:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        per_minute_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - id
+      - per_minute_rate
+      - username
+    Recharge:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        reference:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        status:
+          $ref: '#/components/schemas/RechargeStatusEnum'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - amount
+      - created_at
+      - id
+      - reference
+    RechargeCallbackRequest:
+      type: object
+      properties:
+        reference:
+          type: string
+          minLength: 1
+          description: Reference returned when the recharge was initiated.
+          maxLength: 40
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RechargeCallbackStatusEnum'
+          description: |-
+            Outcome reported by the gateway.
+
+            * `success` - success
+            * `failed` - failed
+      required:
+      - reference
+      - status
+    RechargeCallbackResult:
+      type: object
+      properties:
+        applied:
+          type: boolean
+          description: False when this callback was a duplicate and changed nothing.
+        recharge:
+          $ref: '#/components/schemas/Recharge'
+      required:
+      - applied
+      - recharge
+    RechargeCallbackStatusEnum:
+      enum:
+      - success
+      - failed
+      type: string
+      description: |-
+        * `success` - success
+        * `failed` - failed
+    RechargeInitiateRequest:
+      type: object
+      properties:
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: Amount to add, in INR.
+      required:
+      - amount
+    RechargeStatusEnum:
+      enum:
+      - pending
+      - success
+      - failed
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `success` - Success
+        * `failed` - Failed
+    Register:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          description: Required and unique (case-insensitive).
+          maxLength: 254
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+      required:
+      - email
+      - id
+      - username
+    RegisterRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          minLength: 1
+          description: Required and unique (case-insensitive).
+          maxLength: 254
+        password:
+          type: string
+          writeOnly: true
+          minLength: 8
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        per_minute_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          writeOnly: true
+          description: Required when role is PROVIDER. Price of one minute in INR.
+      required:
+      - email
+      - password
+      - username
+    RoleEnum:
+      enum:
+      - USER
+      - PROVIDER
+      type: string
+      description: |-
+        * `USER` - User
+        * `PROVIDER` - Provider
+    Session:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        user:
+          allOf:
+          - $ref: '#/components/schemas/Participant'
+          readOnly: true
+        provider:
+          allOf:
+          - $ref: '#/components/schemas/Participant'
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SessionStatusEnum'
+          readOnly: true
+          default: unassigned
+        per_minute_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        accepted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        ended_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        last_heartbeat_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        billed_minutes:
+          type: integer
+          readOnly: true
+        amount_billed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+        talk_seconds:
+          type: integer
+          readOnly: true
+          nullable: true
+        ended_by:
+          allOf:
+          - $ref: '#/components/schemas/EndedByEnum'
+          readOnly: true
+        end_reason:
+          allOf:
+          - $ref: '#/components/schemas/EndReasonEnum'
+          readOnly: true
+      required:
+      - accepted_at
+      - amount_billed
+      - billed_minutes
+      - created_at
+      - end_reason
+      - ended_at
+      - ended_by
+      - id
+      - last_heartbeat_at
+      - per_minute_rate
+      - provider
+      - started_at
+      - status
+      - talk_seconds
+      - user
+    SessionCreateRequest:
+      type: object
+      properties:
+        provider_id:
+          type: integer
+          nullable: true
+          description: Optional. When given, the session is created already assigned
+            to this provider.
+    SessionStatusEnum:
+      enum:
+      - unassigned
+      - assigned
+      - accepted_by_provider
+      - in_progress
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `unassigned` - Unassigned
+        * `assigned` - Assigned
+        * `accepted_by_provider` - Accepted by provider
+        * `in_progress` - In progress
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    TokenPair:
+      type: object
+      properties:
+        access:
+          type: string
+          description: 'Send as `Authorization: Bearer <access>`. Valid for 1 hour.'
+        refresh:
+          type: string
+          description: Use at /api/auth/token/refresh/ for a new access token. Valid
+            for 1 day.
+      required:
+      - access
+      - refresh
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+      required:
+      - access
+    TokenRefreshRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - refresh
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        email:
+          title: Email address
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        per_minute_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+      required:
+      - id
+      - per_minute_rate
+      - username
+    Wallet:
+      type: object
+      properties:
+        balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        recent_entries:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+          description: The 20 most recent ledger entries.
+      required:
+      - recent_entries
+      - updated_at
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+tags:
+- name: Auth
+  description: Registration and JWT tokens.
+- name: Providers
+  description: Providers a user can book, with their per-minute rate.
+- name: Wallet
+  description: Balance and ledger of the signed-in user.
+- name: Recharge
+  description: 'Mock recharge: initiate, then complete through the gateway callback.'
+- name: Sessions
+  description: Consultation sessions and their state transitions.
+- name: Billing
+  description: Per-minute billing and connection heartbeats for in-progress sessions.
