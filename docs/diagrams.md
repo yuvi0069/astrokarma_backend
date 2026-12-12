@@ -1,15 +1,29 @@
 # Diagrams
 
-GitHub renders these Mermaid blocks as pictures.
+The pictures are standalone SVG files that open in any browser or editor:
+[state-diagram.svg](state-diagram.svg) and [er-diagram.svg](er-diagram.svg). Under each picture is the same
+diagram as Mermaid source, which GitHub also renders.
 
 ## Session state machine
+
+![Session state machine](state-diagram.svg)
+
+- **Happy path:** `unassigned → assigned → accepted_by_provider → in_progress → completed`.
+- **Guards:** a request (assign, or create with a provider) needs a balance of 2 × the rate; start needs 5 × the rate and freezes it.
+- **Reject:** the provider sends the session back to `unassigned` with a reason and an optional suggested time.
+- **Cancel:** either side can cancel before start.
+- **Endings:** a session ends by the user, the provider, or the system (`insufficient_balance` or `connection_lost`).
+
+<details><summary>Mermaid source</summary>
 
 ```mermaid
 stateDiagram-v2
     [*] --> unassigned: create
     [*] --> assigned: create with provider_id
-    unassigned --> assigned: assign (user)
+    unassigned --> assigned: assign (user)\nbalance >= 2 x rate
     assigned --> accepted_by_provider: accept (assigned provider)
+    assigned --> unassigned: reject (provider)\nreason + suggested time
+    accepted_by_provider --> unassigned: reject (provider)
     accepted_by_provider --> in_progress: start (user)\nbalance >= 5 x rate, rate frozen
     in_progress --> in_progress: bill / heartbeat
     in_progress --> completed: end (user | provider)
@@ -22,9 +36,15 @@ stateDiagram-v2
     cancelled --> [*]
 ```
 
+</details>
+
 Any other (state, action) pair returns **HTTP 400** with code `invalid_transition`.
 
 ## Entity relationships
+
+![Data model](er-diagram.svg)
+
+<details><summary>Mermaid source</summary>
 
 ```mermaid
 erDiagram
@@ -35,6 +55,8 @@ erDiagram
     USER ||--o{ CONSULTATION_SESSION : "books (user_id)"
     USER ||--o{ CONSULTATION_SESSION : "serves (provider_id)"
     CONSULTATION_SESSION ||--o{ BILLING_CHARGE : "billed per minute"
+    CONSULTATION_SESSION ||--o{ SESSION_REJECTION : "declined by"
+    USER ||--o{ SESSION_REJECTION : "rejects (provider)"
 
     USER { bigint id PK
            string username
@@ -55,6 +77,8 @@ erDiagram
     CONSULTATION_SESSION { bigint user_id FK
                            bigint provider_id FK
                            string status
+                           datetime requested_start_at
+                           string note
                            decimal per_minute_rate "frozen at start"
                            datetime started_at
                            datetime ended_at
@@ -64,10 +88,16 @@ erDiagram
                            int talk_seconds
                            string ended_by "user | provider | system"
                            string end_reason }
+    SESSION_REJECTION { bigint session_id FK
+                        bigint provider_id FK
+                        string reason
+                        datetime suggested_start_at }
     BILLING_CHARGE { bigint session_id FK
                      int minute_index "UNIQUE with session"
                      decimal amount }
 ```
+
+</details>
 
 `consultation_session` also has a partial unique index: one row per user where `status = 'in_progress'`.
 

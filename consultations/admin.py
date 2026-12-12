@@ -3,7 +3,16 @@ from django.contrib import admin, messages
 from config.exceptions import InvalidTransition
 
 from .billing import BillingService
-from .models import BillingCharge, ConsultationSession
+from .models import BillingCharge, ConsultationSession, SessionRejection
+
+
+class SessionRejectionInline(admin.TabularInline):
+    model = SessionRejection
+    fields = ["created_at", "provider", "reason", "suggested_start_at"]
+    readonly_fields = fields
+    extra = 0
+    max_num = 0
+    can_delete = False
 
 
 class BillingChargeInline(admin.TabularInline):
@@ -25,7 +34,7 @@ class ConsultationSessionAdmin(admin.ModelAdmin):
     ]
     list_filter = ["status", "ended_by", "end_reason"]
     search_fields = ["user__username", "provider__username"]
-    inlines = [BillingChargeInline]
+    inlines = [SessionRejectionInline, BillingChargeInline]
     actions = ["bill_now"]
 
     def get_readonly_fields(self, request, obj=None):

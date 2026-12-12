@@ -1,6 +1,7 @@
 """The session lifecycle as one table.
 
     unassigned -> assigned -> accepted_by_provider -> in_progress -> completed
+    (assigned | accepted_by_provider) -> unassigned        provider rejects
     (unassigned | assigned | accepted_by_provider) -> cancelled
 
 Any (status, action) pair not listed here raises InvalidTransition (HTTP 400).
@@ -15,6 +16,7 @@ S = ConsultationSession.Status
 TRANSITIONS: dict[str, tuple[frozenset[str], str]] = {
     "assign": (frozenset({S.UNASSIGNED}), S.ASSIGNED),
     "accept": (frozenset({S.ASSIGNED}), S.ACCEPTED_BY_PROVIDER),
+    "reject": (frozenset({S.ASSIGNED, S.ACCEPTED_BY_PROVIDER}), S.UNASSIGNED),
     "start": (frozenset({S.ACCEPTED_BY_PROVIDER}), S.IN_PROGRESS),
     "end": (frozenset({S.IN_PROGRESS}), S.COMPLETED),
     "cancel": (frozenset({S.UNASSIGNED, S.ASSIGNED, S.ACCEPTED_BY_PROVIDER}), S.CANCELLED),

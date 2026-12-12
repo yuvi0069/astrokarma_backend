@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 610" width="1220" height="610" role="img" aria-label="Consultation session state machine: unassigned, assigned, accepted_by_provider, in_progress, completed, with reject back to unassigned and cancel before start.">
+  <title>Consultation session state machine</title>
+  <style>
+    text { font-family: "Segoe UI", Inter, Helvetica, Arial, sans-serif; fill: #1f2937; }
+    .title { font-size: 22px; font-weight: 700; }
+    .sub { font-size: 13px; fill: #4b5563; }
+    .state { font-family: Consolas, "JetBrains Mono", monospace; font-size: 14px; font-weight: 600; }
+    .act { font-size: 13px; font-weight: 600; }
+    .note { font-size: 12px; fill: #4b5563; }
+    .guard { font-size: 12px; fill: #b45309; font-weight: 600; }
+    .bad { font-size: 12px; fill: #b91c1c; font-weight: 600; }
+    .n { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.6; }
+    .live { fill: #fef3c7; stroke: #d97706; stroke-width: 2; }
+    .done { fill: #dcfce7; stroke: #16a34a; stroke-width: 1.6; }
+    .off { fill: #f3f4f6; stroke: #6b7280; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .a { fill: none; stroke: #374151; stroke-width: 1.6; }
+    .rej { fill: none; stroke: #dc2626; stroke-width: 1.6; stroke-dasharray: 6 4; }
+    .can { fill: none; stroke: #6b7280; stroke-width: 1.4; stroke-dasharray: 4 4; }
+  </style>
+  <defs>
+    <marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#374151"/></marker>
+    <marker id="hr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#dc2626"/></marker>
+    <marker id="hg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b7280"/></marker>
+  </defs>
+
+  <rect width="1220" height="610" fill="#ffffff"/>
+  <text class="title" x="40" y="48">Consultation session state machine</text>
+  <text class="sub" x="40" y="72">All allowed moves live in one table: consultations/state_machine.py. Anything else returns HTTP 400 invalid_transition.</text>
+
+  <!-- reject arcs (above the row) -->
+  <path class="rej" d="M765 250V160H150V248" marker-end="url(#hr)"/>
+  <text class="bad" x="457" y="151" text-anchor="middle">reject (provider): reason + optional suggested time</text>
+  <path class="rej" d="M455 250V205H185V248" marker-end="url(#hr)"/>
+  <text class="bad" x="320" y="197" text-anchor="middle">reject (provider)</text>
+
+  <!-- start -->
+  <circle cx="24" cy="277" r="8" fill="#1f2937"/>
+  <line class="a" x1="32" y1="277" x2="78" y2="277" marker-end="url(#h)"/>
+  <text class="act" x="54" y="264" text-anchor="middle">create</text>
+
+  <!-- states, main row -->
+  <rect class="n" x="80" y="250" width="170" height="54" rx="27"/>
+  <text class="state" x="165" y="282" text-anchor="middle">unassigned</text>
+  <rect class="n" x="370" y="250" width="170" height="54" rx="27"/>
+  <text class="state" x="455" y="282" text-anchor="middle">assigned</text>
+  <rect class="n" x="660" y="250" width="210" height="54" rx="27"/>
+  <text class="state" x="765" y="282" text-anchor="middle">accepted_by_provider</text>
+  <rect class="live" x="990" y="250" width="170" height="54" rx="27"/>
+  <text class="state" x="1075" y="282" text-anchor="middle">in_progress</text>
+
+  <!-- forward transitions -->
+  <line class="a" x1="250" y1="277" x2="368" y2="277" marker-end="url(#h)"/>
+  <text class="act" x="309" y="267" text-anchor="middle">assign (user)</text>
+  <text class="guard" x="309" y="296" text-anchor="middle">balance ≥ 2 × rate</text>
+  <text class="note" x="309" y="312" text-anchor="middle">or create with provider</text>
+
+  <line class="a" x1="540" y1="277" x2="658" y2="277" marker-end="url(#h)"/>
+  <text class="act" x="599" y="267" text-anchor="middle">accept (provider)</text>
+
+  <line class="a" x1="870" y1="277" x2="988" y2="277" marker-end="url(#h)"/>
+  <text class="act" x="929" y="267" text-anchor="middle">start (user)</text>
+  <text class="guard" x="929" y="296" text-anchor="middle">balance ≥ 5 × rate</text>
+  <text class="note" x="929" y="312" text-anchor="middle">rate frozen</text>
+
+  <!-- self loop on in_progress -->
+  <path class="a" d="M1050 250C1050 196 1100 196 1100 248" marker-end="url(#h)"/>
+  <text class="act" x="1075" y="190" text-anchor="middle">bill / heartbeat</text>
+  <text class="note" x="1075" y="174" text-anchor="middle">each full minute charged once</text>
+
+  <!-- end paths -->
+  <line class="a" x1="1075" y1="304" x2="1075" y2="478" marker-end="url(#h)"/>
+  <text class="act" x="1063" y="362" text-anchor="end">end (user or provider)</text>
+  <text class="bad" x="1063" y="384" text-anchor="end">system: insufficient_balance</text>
+  <text class="bad" x="1063" y="406" text-anchor="end">system: connection_lost</text>
+  <text class="note" x="1063" y="428" text-anchor="end">due minutes are billed first</text>
+
+  <rect class="done" x="990" y="480" width="170" height="54" rx="27"/>
+  <text class="state" x="1075" y="512" text-anchor="middle">completed</text>
+  <text class="note" x="1075" y="558" text-anchor="middle">saves ended_by, end_reason,</text>
+  <text class="note" x="1075" y="574" text-anchor="middle">billed_minutes, talk_seconds</text>
+
+  <!-- cancel paths -->
+  <path class="can" d="M165 304V507H368" marker-end="url(#hg)"/>
+  <path class="can" d="M455 304V478" marker-end="url(#hg)"/>
+  <path class="can" d="M765 304V507H542" marker-end="url(#hg)"/>
+  <text class="act" x="465" y="400">cancel</text>
+  <text class="note" x="465" y="418">user or provider, before start</text>
+  <rect class="off" x="370" y="480" width="170" height="54" rx="27"/>
+  <text class="state" x="455" y="512" text-anchor="middle">cancelled</text>
+
+  <!-- legend -->
+  <g transform="translate(40 590)">
+    <line class="a" x1="0" y1="-4" x2="28" y2="-4"/><text class="note" x="36" y="0">happy path</text>
+    <line class="rej" x1="130" y1="-4" x2="158" y2="-4"/><text class="note" x="166" y="0">provider rejects: back to unassigned, reason kept in rejections</text>
+    <line class="can" x1="560" y1="-4" x2="588" y2="-4"/><text class="note" x="596" y="0">cancel before start</text>
+  </g>
+</svg>

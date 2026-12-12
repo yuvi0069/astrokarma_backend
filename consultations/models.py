@@ -6,6 +6,10 @@ from django.db.models import Q
 from rest_framework.exceptions import NotFound
 
 
+# Limit of the user's intro/comments on a session request.
+NOTE_MAX_LENGTH = 500
+
+
 class SessionQuerySet(models.QuerySet):
     def for_participant(self, user):
         return self.filter(Q(user=user) | Q(provider=user))
@@ -49,6 +53,10 @@ class ConsultationSession(models.Model):
     )
     status = models.CharField(max_length=24, choices=Status.choices, default=Status.UNASSIGNED)
 
+    # What the user asked for. Informational: nothing schedules or enforces this time.
+    requested_start_at = models.DateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=NOTE_MAX_LENGTH, blank=True)  # the user's intro and comments
+
     # Copied from the provider when the session starts and never changed afterwards.
     per_minute_rate = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
 
@@ -78,6 +86,27 @@ class ConsultationSession(models.Model):
 
     def __str__(self):
         return f"Session {self.pk} ({self.status})"
+
+
+class SessionRejection(models.Model):
+    """A provider turning down a session, with their reason and an optional new time.
+
+    Rejecting sends the session back to unassigned; these rows keep the history.
+    """
+
+    session = models.ForeignKey(ConsultationSession, on_delete=models.CASCADE, related_name="rejections")
+    provider = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="session_rejections"
+    )
+    reason = models.CharField(max_length=500)
+    suggested_start_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"Session {self.session_id} rejected by {self.provider_id}"
 
 
 class BillingCharge(models.Model):

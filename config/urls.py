@@ -3,7 +3,7 @@ from django.urls import include, path
 from django.views.generic import RedirectView
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
-from accounts.views import ProviderListView
+from accounts.views import MyProviderRateView, ProviderListView
 
 admin.site.site_header = "Wallet Billing admin"
 admin.site.site_title = "Wallet Billing admin"
@@ -13,6 +13,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/auth/", include("accounts.urls")),
     path("api/providers/", ProviderListView.as_view(), name="provider-list"),
+    path("api/providers/me/", MyProviderRateView.as_view(), name="provider-me"),
     path("api/wallet/", include("wallet.urls")),
     path("api/", include("consultations.urls")),
     # OpenAPI schema and interactive docs

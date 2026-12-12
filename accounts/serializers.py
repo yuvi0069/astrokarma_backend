@@ -22,8 +22,12 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "username", "email", "password", "role", "per_minute_rate"]
+        fields = ["id", "username", "email", "first_name", "last_name", "password", "role", "per_minute_rate"]
         read_only_fields = ["id"]
+        extra_kwargs = {
+            "first_name": {"required": False, "max_length": 150, "help_text": "Optional. Shown on profiles."},
+            "last_name": {"required": False, "max_length": 150, "help_text": "Optional. Shown on profiles."},
+        }
 
     def validate_email(self, value):
         email = value.strip().lower()
@@ -50,6 +54,15 @@ class RegisterSerializer(serializers.ModelSerializer):
         if rate is not None:
             ProviderProfile.objects.create(user=user, per_minute_rate=rate)
         return user
+
+
+class ProviderRateUpdateSerializer(serializers.Serializer):
+    per_minute_rate = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        help_text="New price of one minute in INR. Applies to sessions that start after this change.",
+    )
 
 
 class LoginSerializer(TokenObtainPairSerializer):
@@ -93,7 +106,7 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "username", "email", "role", "per_minute_rate"]
+        fields = ["id", "username", "email", "first_name", "last_name", "role", "per_minute_rate"]
 
 
 class ProviderSerializer(serializers.ModelSerializer):

@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 730" width="1250" height="730" role="img" aria-label="Entity relationship diagram: user, provider_profile, wallet, ledger_entry, recharge_transaction, consultation_session, billing_charge and session_rejection.">
+  <title>Data model (ER diagram)</title>
+  <style>
+    text { font-family: "Segoe UI", Inter, Helvetica, Arial, sans-serif; fill: #1f2937; }
+    .title { font-size: 22px; font-weight: 700; }
+    .sub { font-size: 13px; fill: #4b5563; }
+    .box { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.3; }
+    .hd { fill: #e0e7ff; }
+    .ename { font-family: Consolas, "JetBrains Mono", monospace; font-size: 14px; font-weight: 700; fill: #1e3a8a; }
+    .f { font-family: Consolas, "JetBrains Mono", monospace; font-size: 12.5px; }
+    .nt { font-size: 12px; fill: #6b7280; }
+    .pk { font-weight: 700; }
+    .fk { fill: #1d4ed8; }
+    .c { fill: #b91c1c; }
+    .ln { fill: none; stroke: #64748b; stroke-width: 1.5; }
+    .lb { font-size: 12px; fill: #334155; font-weight: 600; }
+  </style>
+  <rect width="1250" height="730" fill="#ffffff"/>
+  <text class="title" x="40" y="48">Data model (ER diagram)</text>
+  <text class="sub" x="40" y="72">Red rows are database constraints that back up the service rules. Blue fields are foreign keys. Money is Decimal(12, 2).</text>
+  <path class="ln" d="M300 150H370"/>
+  <text class="lb" x="335" y="142" text-anchor="middle">1 : 1</text>
+  <path class="ln" d="M620 150H690"/>
+  <text class="lb" x="655" y="142" text-anchor="middle">1 : N</text>
+  <path class="ln" d="M170 250V400"/>
+  <text class="lb" x="178" y="330" text-anchor="start">1 : 1</text>
+  <path class="ln" d="M240 250V310H825V340"/>
+  <text class="lb" x="690" y="302" text-anchor="middle">user_id, provider_id → user (1 : N)</text>
+  <path class="ln" d="M495 310V400"/>
+  <text class="lb" x="503" y="360" text-anchor="start">1 : N</text>
+  <path class="ln" d="M960 390H1020"/>
+  <text class="lb" x="990" y="382" text-anchor="middle">1 : N</text>
+  <path class="ln" d="M960 610H1020"/>
+  <text class="lb" x="990" y="602" text-anchor="middle">1 : N</text>
+  <rect class="box" x="40" y="100" width="260" height="150" rx="8"/>
+  <path class="hd" d="M40 108a8 8 0 0 1 8 -8h244a8 8 0 0 1 8 8v24h-260z"/>
+  <text class="ename" x="52" y="121">user</text>
+  <text class="f pk" x="52" y="148">id</text>
+  <text class="nt" x="288" y="148" text-anchor="end">PK</text>
+  <text class="f" x="52" y="170">username</text>
+  <text class="nt" x="288" y="170" text-anchor="end">unique</text>
+  <text class="f c" x="52" y="192">email</text>
+  <text class="nt c" x="288" y="192" text-anchor="end">unique, any case</text>
+  <text class="f" x="52" y="214">role</text>
+  <text class="nt" x="288" y="214" text-anchor="end">USER | PROVIDER</text>
+  <text class="f" x="52" y="236">first_name, last_name</text>
+  <text class="nt" x="288" y="236" text-anchor="end">optional</text>
+  <rect class="box" x="40" y="400" width="260" height="84" rx="8"/>
+  <path class="hd" d="M40 408a8 8 0 0 1 8 -8h244a8 8 0 0 1 8 8v24h-260z"/>
+  <text class="ename" x="52" y="421">provider_profile</text>
+  <text class="f fk" x="52" y="448">user_id</text>
+  <text class="nt" x="288" y="448" text-anchor="end">1:1 → user</text>
+  <text class="f c" x="52" y="470">per_minute_rate</text>
+  <text class="nt c" x="288" y="470" text-anchor="end">CHECK &gt; 0</text>
+  <rect class="box" x="370" y="100" width="250" height="106" rx="8"/>
+  <path class="hd" d="M370 108a8 8 0 0 1 8 -8h234a8 8 0 0 1 8 8v24h-250z"/>
+  <text class="ename" x="382" y="121">wallet</text>
+  <text class="f fk" x="382" y="148">user_id</text>
+  <text class="nt" x="608" y="148" text-anchor="end">1:1 → user</text>
+  <text class="f c" x="382" y="170">balance</text>
+  <text class="nt c" x="608" y="170" text-anchor="end">CHECK ≥ 0</text>
+  <text class="f" x="382" y="192">updated_at</text>
+  <rect class="box" x="690" y="100" width="270" height="172" rx="8"/>
+  <path class="hd" d="M690 108a8 8 0 0 1 8 -8h254a8 8 0 0 1 8 8v24h-270z"/>
+  <text class="ename" x="702" y="121">ledger_entry</text>
+  <text class="f fk" x="702" y="148">wallet_id</text>
+  <text class="nt" x="948" y="148" text-anchor="end">→ wallet</text>
+  <text class="f" x="702" y="170">kind</text>
+  <text class="nt" x="948" y="170" text-anchor="end">credit | debit</text>
+  <text class="f c" x="702" y="192">amount</text>
+  <text class="nt c" x="948" y="192" text-anchor="end">CHECK &gt; 0</text>
+  <text class="f" x="702" y="214">balance_after</text>
+  <text class="f c" x="702" y="236">reference</text>
+  <text class="nt c" x="948" y="236" text-anchor="end">UNIQUE</text>
+  <text class="f" x="702" y="258">created_at</text>
+  <rect class="box" x="370" y="400" width="250" height="172" rx="8"/>
+  <path class="hd" d="M370 408a8 8 0 0 1 8 -8h234a8 8 0 0 1 8 8v24h-250z"/>
+  <text class="ename" x="382" y="421">recharge_transaction</text>
+  <text class="f fk" x="382" y="448">user_id</text>
+  <text class="nt" x="608" y="448" text-anchor="end">→ user</text>
+  <text class="f c" x="382" y="470">amount</text>
+  <text class="nt c" x="608" y="470" text-anchor="end">CHECK &gt; 0</text>
+  <text class="f c" x="382" y="492">reference</text>
+  <text class="nt c" x="608" y="492" text-anchor="end">UNIQUE</text>
+  <text class="f" x="382" y="514">status</text>
+  <text class="nt" x="608" y="514" text-anchor="end">pending|success|failed</text>
+  <text class="f" x="382" y="536">created_at</text>
+  <text class="f" x="382" y="558">completed_at</text>
+  <rect class="box" x="690" y="340" width="270" height="348" rx="8"/>
+  <path class="hd" d="M690 348a8 8 0 0 1 8 -8h254a8 8 0 0 1 8 8v24h-270z"/>
+  <text class="ename" x="702" y="361">consultation_session</text>
+  <text class="f fk" x="702" y="388">user_id</text>
+  <text class="nt" x="948" y="388" text-anchor="end">→ user</text>
+  <text class="f fk" x="702" y="410">provider_id</text>
+  <text class="nt" x="948" y="410" text-anchor="end">→ user, nullable</text>
+  <text class="f" x="702" y="432">status</text>
+  <text class="nt" x="948" y="432" text-anchor="end">state machine</text>
+  <text class="f" x="702" y="454">requested_start_at</text>
+  <text class="nt" x="948" y="454" text-anchor="end">optional</text>
+  <text class="f" x="702" y="476">note</text>
+  <text class="nt" x="948" y="476" text-anchor="end">intro, ≤ 500 chars</text>
+  <text class="f" x="702" y="498">per_minute_rate</text>
+  <text class="nt" x="948" y="498" text-anchor="end">frozen at start</text>
+  <text class="f" x="702" y="520">started_at, ended_at</text>
+  <text class="f" x="702" y="542">last_heartbeat_at</text>
+  <text class="f" x="702" y="564">billed_minutes</text>
+  <text class="nt" x="948" y="564" text-anchor="end">int</text>
+  <text class="f" x="702" y="586">amount_billed</text>
+  <text class="nt" x="948" y="586" text-anchor="end">decimal</text>
+  <text class="f" x="702" y="608">talk_seconds</text>
+  <text class="nt" x="948" y="608" text-anchor="end">int</text>
+  <text class="f" x="702" y="630">ended_by</text>
+  <text class="nt" x="948" y="630" text-anchor="end">user|provider|system</text>
+  <text class="f" x="702" y="652">end_reason</text>
+  <text class="f c" x="702" y="674">UNIQUE(user)</text>
+  <text class="nt c" x="948" y="674" text-anchor="end">where in_progress</text>
+  <rect class="box" x="1020" y="340" width="200" height="150" rx="8"/>
+  <path class="hd" d="M1020 348a8 8 0 0 1 8 -8h184a8 8 0 0 1 8 8v24h-200z"/>
+  <text class="ename" x="1032" y="361">billing_charge</text>
+  <text class="f fk" x="1032" y="388">session_id</text>
+  <text class="nt" x="1208" y="388" text-anchor="end">→ session</text>
+  <text class="f" x="1032" y="410">minute_index</text>
+  <text class="nt" x="1208" y="410" text-anchor="end">1, 2, 3 …</text>
+  <text class="f" x="1032" y="432">amount</text>
+  <text class="f" x="1032" y="454">created_at</text>
+  <text class="f c" x="1032" y="476">UNIQUE</text>
+  <text class="nt c" x="1208" y="476" text-anchor="end">(session, minute)</text>
+  <rect class="box" x="1020" y="560" width="200" height="150" rx="8"/>
+  <path class="hd" d="M1020 568a8 8 0 0 1 8 -8h184a8 8 0 0 1 8 8v24h-200z"/>
+  <text class="ename" x="1032" y="581">session_rejection</text>
+  <text class="f fk" x="1032" y="608">session_id</text>
+  <text class="nt" x="1208" y="608" text-anchor="end">→ session</text>
+  <text class="f fk" x="1032" y="630">provider_id</text>
+  <text class="nt" x="1208" y="630" text-anchor="end">→ user</text>
+  <text class="f" x="1032" y="652">reason</text>
+  <text class="nt" x="1208" y="652" text-anchor="end">≤ 500 chars</text>
+  <text class="f" x="1032" y="674">suggested_start_at</text>
+  <text class="nt" x="1208" y="674" text-anchor="end">optional</text>
+  <text class="f" x="1032" y="696">created_at</text>
+</svg>

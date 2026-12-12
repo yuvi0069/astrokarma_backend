@@ -1,65 +1,88 @@
-# Implementation decisions
+# Key implementation decisions
 
-**Thin views, all rules in services.** Views only parse input and shape output. `WalletService`,
-`RechargeService`, `SessionService`/`state_machine` and `BillingService` hold every rule, so the
-same code runs from the API, the management command and the tests. Only `WalletService.credit`
-and `WalletService.debit` change a balance, and both refuse to run outside a transaction.
+The rules that move money live in one place, and the database enforces each one a second time.
+Duplicate requests, retries and late billing calls can therefore never double-charge a user or
+push a wallet below zero.
 
-**Locks, with one lock order.** Every write runs in `transaction.atomic()` and takes
-`select_for_update()` row locks: the session row first, then the wallet row. With a single order,
-a billing tick and an end request for the same session queue up instead of deadlocking, and the
-second one sees the first one's result.
+## Architecture
 
-**Idempotent recharge callbacks.** The callback locks the recharge row and applies only from
-`pending`. A repeat of the same status returns `applied: false` and changes nothing; a different
-status after a final one returns 409. The ledger reference `recharge:<reference>` is unique, so
-even a bug could not credit the same recharge twice.
+1. **Thin views, rules in services.** Views only validate input and format output. All rules live
+   in four services: `WalletService` / `RechargeService`, the session state machine, and
+   `BillingService`. The API, the admin and the billing command all call the same code.
 
-**Billing comes from timestamps, not tick counts.** Minutes due = full minutes between
-`started_at` and now, minus `billed_minutes`. Each charge writes a `BillingCharge` row with
-`UNIQUE(session, minute_index)` and a ledger entry `session:<id>:minute:<n>`. A repeated tick finds
-nothing due; a missed tick is caught up by the next one.
+2. **One code path for money.** Only `WalletService.credit()` and `debit()` change a balance. They
+   refuse to run outside a database transaction, and every change writes a ledger entry with the
+   balance afterwards, so any balance can be explained line by line.
 
-**Full minutes only.** A partial last minute is free (2 min 30 s costs 2 minutes). Charging per
-started minute would be a one-line change in `full_minutes_between`.
+## Money safety
 
-**When the money runs out.** The wallet is never debited below zero. A tick stops at the last
-minute the wallet can pay for. If after charging the balance cannot cover the next minute, the
-session ends immediately as `completed`, `ended_by=system`, `end_reason=insufficient_balance`,
-with `billed_minutes` and `talk_seconds` saved. With ₹290 at ₹50/min, the session ends after
-5 minutes with ₹40 left.
+3. **Row locks in a fixed order.** Every write takes `select_for_update()` locks: the session row
+   first, then the wallet row. Two simultaneous requests for the same session wait in line instead
+   of deadlocking or both succeeding.
 
-**Rate frozen at start.** `per_minute_rate` is copied from the provider when the session starts
-and is never read from the provider again for that session.
+4. **Idempotent recharge callbacks.** A callback applies only to a `pending` recharge. A repeat
+   returns `applied: false` and changes nothing; a conflicting status returns 409.
 
-**Start guard.** Starting needs balance ≥ 5 × rate (`BILLING["MIN_START_MINUTES"]`) and no other
-session in progress. A partial unique index enforces the second rule in the database too.
+5. **Billing comes from timestamps, not call counts.** Minutes due = full minutes since
+   `started_at` minus `billed_minutes`. A late call catches up and a repeated call charges nothing.
+   Three layers stop a double charge:
+   - the session lock
+   - `UNIQUE(session, minute_index)` on `billing_charge`
+   - a unique ledger reference for each minute
 
-**Database constraints as a backstop.** `CHECK(balance >= 0)`, unique recharge and ledger
-references, `UNIQUE(session, minute_index)` and the in-progress index repeat the service rules.
-If a race slips past the service checks, the database raises `IntegrityError`, which the API
-returns as 409 instead of storing bad data.
+6. **Database constraints as a backstop.** These repeat the service rules:
+   - `CHECK(balance >= 0)`
+   - unique recharge and ledger references
+   - one charge per minute
+   - one `in_progress` session per user
 
-**Explicit transition endpoints.** One `POST /sessions/{id}/<action>/` per transition, with the
-allowed moves in one table in `consultations/state_machine.py`. Invalid moves return 400 with code
-`invalid_transition` and a message naming the allowed source states. Wrong role → 403; not a
-participant → 404, so session ids aren't leaked.
+   If a race ever slips past a service check, the database rejects it (409) rather than storing
+   bad data. Money is `Decimal(12, 2)`, never float.
 
-**Synchronous billing.** `POST /sessions/{id}/bill/` and `python manage.py bill_active_sessions
-[--loop 60]` call the same function. Celery beat or a cron job could call it in production without
-changes to the billing code.
+## Session rules
 
-**Dropped calls (extra).** Clients may send `POST /sessions/{id}/heartbeat/`. Once a session has
-received one, a gap of more than 60 s ends it as `connection_lost`, billed only up to the last
-heartbeat. Sessions whose client never sends heartbeats are not monitored, so the required flows
-work without them.
+7. **One transition table.** `consultations/state_machine.py` lists every allowed
+   `(state, action)` pair. Anything else returns **400** `invalid_transition`, naming the states the
+   action is allowed from. A wrong role gets 403; a session you're not part of gets 404.
 
-**Money is `Decimal(12, 2)`** in models and serializers and goes over JSON as a string, so there are
-no float rounding errors.
+8. **Balance guards and a frozen rate.**
+   - Sending a request needs 2 × the provider's current rate.
+   - Starting needs 5 × the rate, as the brief requires.
+   - At start the rate is copied onto the session, so a later price change never affects a
+     running session.
 
-**Testable time.** Services take an optional `now`; tests swap `django.utils.timezone.now` for a
-controllable clock, so "2 minutes of billing" runs instantly.
+9. **Running out of money.** A minute is charged only if the wallet can pay for it. When the next
+   minute can't be covered, the session ends as `completed` with `ended_by=system` and
+   `end_reason=insufficient_balance`, and the billed minutes and talk time are saved. With ₹290 at
+   ₹50/min, the session ends after 5 minutes with ₹40 left.
 
-**SQLite vs PostgreSQL.** On SQLite, `select_for_update()` does nothing, but SQLite serialises
-writes, so local development stays correct. Use PostgreSQL (`DATABASE_URL`) to get real row-level
-locking under concurrency.
+10. **Rejection returns the session to `unassigned`.** It doesn't go to a separate dead-end state.
+    The provider's reason and suggested time are kept in `session_rejection`, so the user can
+    re-request.
+
+## Operations and testing
+
+11. **Event-driven billing scheduler on top of synchronous billing.** Billing is one synchronous
+    function, `BillingService.bill()`. An APScheduler job calls it for each running session just
+    after every full minute. A `post_save` signal adds the job when the session starts and removes
+    it when the session ends, so it stops on time with no client polling. A 15-second sync job picks
+    up sessions it missed and survives restarts. `/bill/`, `/end/`, the admin and
+    `bill_active_sessions` call the same function, and idempotency makes any overlap harmless.
+
+12. **Testable time.** Services accept `now`, and tests replace the clock, so "two minutes of
+    billing" runs instantly. 123 tests cover the six required scenarios and the edge cases.
+
+## Trade-offs and known limits
+
+- **Full minutes only:** a partial last minute is free. Charging per started minute is a one-line change.
+- **The scheduler runs in-process and keeps jobs in memory.** It runs inside `runserver` and holds
+  its jobs in memory; the sync job rebuilds them after a restart. With several web processes, run
+  one `manage.py run_scheduler` instead (`BILLING_SCHEDULER=off` on the web servers). For large
+  scale, a dedicated queue (Celery beat) is the natural next step, calling the same function.
+- **SQLite for development.** `select_for_update()` has no effect there. Row locking under real
+  concurrency needs PostgreSQL (`DATABASE_URL`), which is supported but wasn't part of the test run.
+- **`requested_start_at` is for information only.** Nothing schedules or enforces it.
+- **The mock gateway uses a shared secret header.** A real gateway would sign the request body
+  (HMAC).
+- **Extras beyond the brief:** an admin portal, a provider rate endpoint, profiles, rejection with
+  a suggested time, login by email, and connection heartbeats (opt-in).
