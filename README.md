@@ -203,17 +203,6 @@ INFO consultations.scheduler: Session 1: ended by the system (insufficient_balan
 INFO consultations.scheduler: Session 1: billing job removed.
 ```
 
-Other ways to run it:
-
-```bash
-python manage.py run_scheduler                    # its own process; set BILLING_SCHEDULER=off on the web servers
-python manage.py bill_active_sessions [--loop 60] # one-off or looping sweep, e.g. from cron
-```
-
-With several web processes, prefer one `run_scheduler` process (`BILLING_SCHEDULER=off` on the
-web servers). Running more than one scheduler is still safe, because billing is idempotent, but it
-does the work twice.
-
 ## API
 
 | Method | Path | Who | What |
