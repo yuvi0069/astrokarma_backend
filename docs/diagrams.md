@@ -1,8 +1,37 @@
 # Diagrams
 
 The pictures are standalone SVG files that open in any browser or editor:
-[state-diagram.svg](state-diagram.svg) and [er-diagram.svg](er-diagram.svg). Under each picture is the same
+[architecture-diagram.svg](architecture-diagram.svg), [state-diagram.svg](state-diagram.svg) and [er-diagram.svg](er-diagram.svg). Under each picture is the same
 diagram as Mermaid source, which GitHub also renders.
+
+## System architecture
+
+![System architecture](architecture-diagram.svg)
+
+- **Layers:** client → DRF edge (JWT, roles, validation, errors) → thin views → services → database.
+- **Billing scheduler:** APScheduler keeps one job per running session. A `post_save` signal adds the job when the session starts and removes it when the session ends. The job calls the same `BillingService.bill()` as `POST /bill/`.
+- **Locking:** every write is a transaction that locks the session row, then the wallet row. Database constraints repeat the money rules.
+
+<details><summary>Mermaid source</summary>
+
+```mermaid
+flowchart TB
+    U[User app] & P[Provider app] & G[Mock gateway] --> E
+    E["DRF edge: JWT auth, role permission, serializer, exception handler"] --> V
+    V["Thin views: accounts, wallet, consultations"] --> S
+    T["Billing scheduler (APScheduler): 1 job per running session"] -- "every minute" --> B
+    A[Django admin] --> S
+    subgraph S [Services: transaction.atomic + select_for_update]
+      SM[state_machine] --- SS[SessionService]
+      SS -- settle --> B[BillingService]
+      B -- debits --> W[WalletService]
+      R[RechargeService] -- credits --> W
+    end
+    SS -. "post_save: start adds job, end removes it" .-> T
+    S --> DB[(PostgreSQL / SQLite)]
+```
+
+</details>
 
 ## Session state machine
 
@@ -13,6 +42,7 @@ diagram as Mermaid source, which GitHub also renders.
 - **Reject:** the provider sends the session back to `unassigned` with a reason and an optional suggested time.
 - **Cancel:** either side can cancel before start.
 - **Endings:** a session ends by the user, the provider, or the system (`insufficient_balance` or `connection_lost`).
+- **Billing ticks:** the APScheduler billing scheduler bills each running session just after every full minute (1:01, 2:01, ...), so a system end happens at the minute mark the money runs out. `/bill/`, `/end/` and heartbeats run the same code on demand.
 
 <details><summary>Mermaid source</summary>
 
@@ -25,7 +55,7 @@ stateDiagram-v2
     assigned --> unassigned: reject (provider)\nreason + suggested time
     accepted_by_provider --> unassigned: reject (provider)
     accepted_by_provider --> in_progress: start (user)\nbalance >= 5 x rate, rate frozen
-    in_progress --> in_progress: bill / heartbeat
+    in_progress --> in_progress: billing tick every minute (scheduler, /bill/, heartbeat)
     in_progress --> completed: end (user | provider)
     in_progress --> completed: system: insufficient_balance
     in_progress --> completed: system: connection_lost
@@ -100,18 +130,3 @@ erDiagram
 </details>
 
 `consultation_session` also has a partial unique index: one row per user where `status = 'in_progress'`.
-
-## Request path
-
-```mermaid
-flowchart TB
-    U[User app] & P[Provider app] & C[Cron / tests] & G[Mock gateway] --> E
-    E["DRF edge: JWT auth, role permission, serializer, exception handler"] --> V
-    V["Thin views: sessions, billing, wallet, recharge"] --> S
-    subgraph S [Services: transaction.atomic + select_for_update]
-      SM[state_machine] --- B[BillingService]
-      B -- debits --> W[WalletService]
-      R[RechargeService] -- credits --> W
-    end
-    S --> DB[(PostgreSQL / SQLite)]
-```

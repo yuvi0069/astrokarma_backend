@@ -64,15 +64,17 @@
 
   <!-- self loop on in_progress -->
   <path class="a" d="M1050 250C1050 196 1100 196 1100 248" marker-end="url(#h)"/>
-  <text class="act" x="1075" y="190" text-anchor="middle">bill / heartbeat</text>
-  <text class="note" x="1075" y="174" text-anchor="middle">each full minute charged once</text>
+  <text class="act" x="1075" y="156" text-anchor="middle">billing tick, every minute</text>
+  <text class="note" x="1075" y="174" text-anchor="middle">by the scheduler (1:01, 2:01, ...), /bill/ or heartbeat</text>
+  <text class="note" x="1075" y="190" text-anchor="middle">each full minute charged once</text>
 
   <!-- end paths -->
   <line class="a" x1="1075" y1="304" x2="1075" y2="478" marker-end="url(#h)"/>
   <text class="act" x="1063" y="362" text-anchor="end">end (user or provider)</text>
   <text class="bad" x="1063" y="384" text-anchor="end">system: insufficient_balance</text>
   <text class="bad" x="1063" y="406" text-anchor="end">system: connection_lost</text>
-  <text class="note" x="1063" y="428" text-anchor="end">due minutes are billed first</text>
+  <text class="note" x="1063" y="428" text-anchor="end">due minutes are billed first;</text>
+  <text class="note" x="1063" y="444" text-anchor="end">system ends happen on a billing tick</text>
 
   <rect class="done" x="990" y="480" width="170" height="54" rx="27"/>
   <text class="state" x="1075" y="512" text-anchor="middle">completed</text>
